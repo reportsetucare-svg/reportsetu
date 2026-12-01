@@ -1,0 +1,113 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== Software owner (admin) emails. Must match ADMIN_EMAILS in firebase-config.js =====
+    function isAdmin() {
+      return request.auth != null && request.auth.token.email in [
+        'nikhilchaudhari807@gmail.com'
+      ];
+    }
+
+    function signedIn() { return request.auth != null; }
+    function licPath(uid) { return /databases/$(database)/documents/licenses/$(uid); }
+    function codePath(code) { return /databases/$(database)/documents/codes/$(code); }
+
+    // A lab's plan is active when its licence exists, has not ended and is not paused.
+    function active(uid) {
+      return exists(licPath(uid))
+        && get(licPath(uid)).data.validUntil > request.time
+        && get(licPath(uid)).data.get('suspended', false) == false;
+    }
+
+    // New end date must be (base + plan days), allowing up to 1 day less for clock differences.
+    function endOk(base, days, until) {
+      return until <= base + duration.value(days, 'd')
+        && until >= base + duration.value(days, 'd') - duration.value(1, 'd');
+    }
+
+    // A lab owner redeems an unused code: the code is marked used by them in the same batch,
+    // and the plan is extended from today (or from the current end date if still active).
+    function redeemOk(uid) {
+      let d = request.resource.data;
+      let before = get(codePath(d.code)).data;
+      let after = getAfter(codePath(d.code)).data;
+      let stillActive = resource != null && resource.data.validUntil > request.time;
+      return d.keys().hasOnly(['code', 'days', 'email', 'validUntil', 'activatedAt'])
+        && before.used == false
+        && after.used == true
+        && after.usedBy == uid
+        && d.days == before.days
+        && (resource == null || resource.data.get('suspended', false) == false)
+        && ((stillActive && endOk(resource.data.validUntil, before.days, d.validUntil))
+            || (!stillActive && endOk(request.time, before.days, d.validUntil)));
+    }
+
+    // Free demo: a lab owner can start a 3-day demo once (only when the account has never had a licence).
+    function trialOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['trial', 'days', 'email', 'validUntil', 'activatedAt'])
+        && d.trial == true && d.days == 3
+        && endOk(request.time, 3, d.validUntil);
+    }
+
+    // Admin can read and change everything (includes old data from version 4).
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // Public software settings (name, support number, notice) shown on the lab website.
+    match /app/{doc} {
+      allow read: if true;
+    }
+
+    // Each lab's own data. Owner can always read it; can change it only while the plan is active.
+    match /labs/{uid}/{rest=**} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if signedIn() && request.auth.uid == uid && active(uid);
+    }
+
+    // Lab profile filled at sign-up.
+    match /users/{uid} {
+      allow read, create, update: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Plan of each lab.
+    match /licenses/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid && (redeemOk(uid) || trialOk());
+      allow update: if signedIn() && request.auth.uid == uid && redeemOk(uid);
+    }
+
+    // Online reports opened by the QR code: anyone with the exact link can read one report
+    // (no listing), only the lab that made it can write it, and only while its plan is active.
+    match /reports/{id} {
+      allow get: if true;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid && active(request.auth.uid);
+      allow update: if signedIn() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid && active(request.auth.uid);
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
+    // Online payments (Razorpay). A lab owner records their own payment as "pending";
+    // the admin checks it in the Razorpay dashboard and activates the plan from the admin panel.
+    match /payments/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.paymentId == id;
+    }
+
+    // Activation codes. Only admin can make or list them; a lab owner can check one code
+    // and mark it used by themselves while creating their licence.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow update: if signedIn()
+        && resource.data.used == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy', 'usedEmail', 'usedAt'])
+        && request.resource.data.used == true
+        && request.resource.data.usedBy == request.auth.uid
+        && getAfter(licPath(request.auth.uid)).data.code == code;
+    }
+  }
+}

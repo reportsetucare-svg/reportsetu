@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="logo.js"></script>
+<style>
+/* Layout: fixed left rail (top strip on phones) + scrolling work area of cards. Clinical slate with a lab-teal accent. */
+:root{
+  --bg:#f2f5f6; --card:#ffffff; --ink:#13262e; --muted:#5d727b; --line:#dde5e8;
+  --accent:#0b6e78; --accent-ink:#ffffff; --accent-soft:#e3f1f2;
+  --high:#b42318; --high-soft:#fdecea; --low:#1d4ed8; --low-soft:#e8eefc;
+  --ok:#1f7a4a; --ok-soft:#e5f4ec; --warn:#a15c07; --warn-soft:#fdf1df;
+  --font-body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-num:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1719; --card:#162125; --ink:#e3ecee; --muted:#93a7ae; --line:#26363b;
+    --accent:#3fb6c1; --accent-ink:#06282c; --accent-soft:#16363a;
+    --high:#ff8a7a; --high-soft:#3a1d1a; --low:#8fb0ff; --low-soft:#1b2540;
+    --ok:#6fd39b; --ok-soft:#173226; --warn:#f0b35a; --warn-soft:#3a2a12;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1719; --card:#162125; --ink:#e3ecee; --muted:#93a7ae; --line:#26363b;
+  --accent:#3fb6c1; --accent-ink:#06282c; --accent-soft:#16363a;
+  --high:#ff8a7a; --high-soft:#3a1d1a; --low:#8fb0ff; --low-soft:#1b2540;
+  --ok:#6fd39b; --ok-soft:#173226; --warn:#f0b35a; --warn-soft:#3a2a12;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100%}
+.side{background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:10px;align-items:center;padding:0 6px}
+.brand .mark{width:34px;height:34px;border-radius:9px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800;font-size:15px;flex:none}
+.brand b{display:block;font-size:14px;line-height:1.2}
+.brand small{color:var(--muted);font-size:12px}
+nav{display:flex;flex-direction:column;gap:2px}
+nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;font-size:14px}
+nav a:hover{background:var(--accent-soft)}
+nav a.on{background:var(--accent);color:var(--accent-ink)}
+nav a svg{width:18px;height:18px;flex:none}
+.side .foot{margin-top:auto;font-size:12px;color:var(--muted);padding:0 6px}
+main{padding:24px 28px 60px;min-width:0}
+h1{font-size:24px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:16px;margin:0 0 12px;text-wrap:balance}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.sub{color:var(--muted);font-size:13px;margin-top:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.grid-reg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi span{display:block;color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.kpi b{display:block;font-family:var(--font-num);font-size:22px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi.alert b{color:var(--warn)}
+.form{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}
+input,select,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0}
+textarea{resize:vertical;min-height:70px}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.btn{font:inherit;font-weight:700;font-size:14px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink);border-radius:8px;padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none;white-space:nowrap}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;color:var(--accent)}
+.btn.danger{background:transparent;border-color:var(--high);color:var(--high)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--accent-soft)}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.pill.pending{background:var(--warn-soft);color:var(--warn)}
+.pill.completed{background:var(--ok-soft);color:var(--ok)}
+.pill.due{background:var(--high-soft);color:var(--high)}
+.muted{color:var(--muted)}
+.small{font-size:12.5px}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+.pick{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.pick label{flex-direction:row;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);color:var(--ink);font-size:14px;font-weight:500;cursor:pointer}
+.pick label:last-child{border-bottom:0}
+.pick label:hover{background:var(--accent-soft)}
+.pick input{width:auto}
+.pick .cat{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:8px 12px 4px;background:var(--bg);font-weight:700}
+.pick .price{margin-left:auto;font-family:var(--font-num);font-size:13px}
+.bill{display:grid;gap:6px;font-size:14px}
+.bill div{display:flex;justify-content:space-between;gap:10px}
+.bill .tot{font-weight:800;font-size:16px;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+.bill b,.bill span.v{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.res td{padding:6px 10px}
+.res input{max-width:140px;font-family:var(--font-num)}
+.res tr.H td.val input{border-color:var(--high);background:var(--high-soft);color:var(--high);font-weight:600}
+.res tr.L td.val input{border-color:var(--low);background:var(--low-soft);color:var(--low);font-weight:600}
+.flag{font-weight:800;font-size:12px;width:26px;text-align:center}
+tr.H .flag{color:var(--high)} tr.L .flag{color:var(--low)}
+.testhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:18px 0 6px}
+.testhead:first-child{margin-top:0}
+.testhead h3{margin:0;font-size:14.5px}
+.testhead .cat{font-size:12px;color:var(--muted);font-weight:600}
+.pinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 18px}
+.pinfo div span{display:block;font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.pinfo div b{font-weight:600}
+details summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--accent);margin-top:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{font:inherit;font-size:13px;font-weight:600;border:0;background:var(--card);color:var(--ink);padding:7px 12px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.banner{border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px;border:1px solid var(--line);background:var(--warn-soft);color:var(--warn)}
+.mback{position:fixed;inset:0;background:rgba(10,20,24,.45);display:grid;place-items:center;z-index:40;padding:16px}
+.mbox{background:var(--card);border-radius:12px;padding:20px;max-width:380px;width:100%;border:1px solid var(--line)}
+.mbox p{margin:0 0 16px}
+.ptable input{padding:6px 8px;font-size:13.5px}
+.ptable td{padding:4px 4px}
+.search{max-width:320px}
+.login{max-width:440px;margin:40px auto}
+tr.fresh td{background:var(--ok-soft)}
+.login .form{margin-top:12px}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{position:sticky;top:0;z-index:20;height:auto;flex-direction:row;align-items:center;padding:10px 12px;gap:10px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .brand small,.brand b,.side .foot{display:none}
+  nav{flex-direction:row}
+  nav a{white-space:nowrap;padding:8px 10px}
+  nav a span{display:none}
+  nav a.on span{display:inline}
+  main{padding:18px 16px 60px}
+  .grid2,.grid-reg{grid-template-columns:1fr}
+}
+/* ---- auth screens ---- */
+body.auth .app{grid-template-columns:1fr}
+body.auth .side{display:none}
+body.auth main{padding:0}
+body.auth #banner{display:none}
+.auth-wrap{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.auth-brand{position:relative;overflow:hidden;color:#eaf7f8;padding:44px 52px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;
+  background:radial-gradient(120% 90% at 0% 0%,#138894 0%,#0b6e78 38%,#084b53 100%)}
+.auth-brand::before,.auth-brand::after{content:"";position:absolute;border-radius:50%;border:1px solid rgba(255,255,255,.12)}
+.auth-brand::before{width:520px;height:520px;right:-180px;bottom:-200px}
+.auth-brand::after{width:340px;height:340px;right:-90px;bottom:-110px;background:rgba(255,255,255,.04)}
+.auth-logo{display:flex;align-items:center;gap:12px;position:relative;z-index:1}
+.auth-logo .mk{width:44px;height:44px;border-radius:12px;background:#fff;color:#0b6e78;display:grid;place-items:center}
+.auth-logo .mk svg{width:24px;height:24px}
+.auth-logo b{font-size:18px;letter-spacing:-.01em;display:block;line-height:1.2}
+.auth-logo small{font-size:12.5px;opacity:.75}
+.auth-pitch{position:relative;z-index:1;max-width:460px}
+.auth-pitch h2{font-size:32px;line-height:1.2;letter-spacing:-.02em;margin:0 0 14px;color:#fff;text-wrap:balance}
+.auth-pitch p{margin:0 0 26px;opacity:.85;font-size:15.5px}
+.auth-feats{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.auth-feats li{display:flex;gap:12px;align-items:flex-start;font-size:14.5px}
+.auth-feats li svg{flex:none;width:22px;height:22px;padding:4px;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;margin-top:-1px}
+.auth-foot{position:relative;z-index:1;font-size:12.5px;opacity:.7;display:flex;gap:18px;flex-wrap:wrap}
+.auth-side{display:grid;place-items:center;padding:40px 24px;background:var(--card)}
+.auth-card{width:100%;max-width:400px}
+.auth-card h1{font-size:28px;letter-spacing:-.02em}
+.auth-card .sub{font-size:14.5px;margin:6px 0 26px}
+.auth-card .form{gap:16px}
+.auth-card input{padding:11px 12px;font-size:15px;background:var(--bg)}
+.auth-card .btn.wide{width:100%;justify-content:center;padding:12px;font-size:15px}
+.pw{position:relative}
+.pw input{padding-right:64px}
+.pw button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:6px 8px}
+.auth-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13.5px}
+.auth-row a,.auth-alt a{color:var(--accent);font-weight:700;text-decoration:none}
+.auth-row a:hover,.auth-alt a:hover{text-decoration:underline}
+.auth-alt{margin-top:24px;padding-top:20px;border-top:1px solid var(--line);font-size:14px;color:var(--muted);text-align:center}
+.auth-help{margin-top:14px;font-size:12.5px;color:var(--muted);text-align:center}
+@media (max-width:900px){
+  .auth-wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .auth-brand{padding:24px 20px;gap:0}
+  .auth-pitch,.auth-foot,.auth-brand::before,.auth-brand::after{display:none}
+  .auth-side{padding:32px 18px;place-items:start center}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* ===== Professional theme (v6): dark sidebar, top bar, elevated cards ===== */
+:root{--side:#17224a;--side2:#0e1530;--side-ink:#dde3f5;--side-muted:#97a3c9;--side-on:rgba(255,255,255,.12);--shadow:0 1px 2px rgba(16,40,48,.06),0 4px 14px rgba(16,40,48,.06);--radius:14px}
+body{background:var(--bg);font-size:14.5px}
+.side{background:linear-gradient(180deg,var(--side) 0%,var(--side2) 100%);border-right:0;color:var(--side-ink);padding:20px 12px;gap:14px;width:240px}
+.app{grid-template-columns:240px 1fr}
+.brand{padding:4px 8px 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+.brand .mark{background:#fff;color:var(--side);width:38px;height:38px;border-radius:11px;font-size:17px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.brand b{color:#fff;font-size:14.5px}
+.brand small{color:var(--side-muted)}
+nav{gap:1px;overflow-y:auto}
+.navsec{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--side-muted);padding:14px 12px 6px;opacity:.85}
+.navsec:first-child{padding-top:4px}
+nav a{color:var(--side-ink);font-weight:600;font-size:13.5px;padding:9px 12px;border-radius:9px;position:relative;transition:background .15s}
+nav a svg{opacity:.85;width:17px;height:17px}
+nav a:hover{background:rgba(255,255,255,.07)}
+nav a.on{background:var(--side-on);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+nav a.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#8ea8ff}
+nav a.on svg{opacity:1}
+.side .foot{color:var(--side-muted);border-top:1px solid rgba(255,255,255,.08);padding:14px 8px 0}
+.side .foot #whoami{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side .foot .btn.ghost{color:#fff;border-color:rgba(255,255,255,.25)}
+.side .foot .btn.ghost:hover{background:rgba(255,255,255,.08)}
+#planBox>div{border-radius:10px!important}
+main{padding:0 0 60px}
+#banner,#view{padding:0 28px}
+#banner{padding-top:18px}
+#banner:empty{padding-top:0}
+#view{padding-top:20px}
+.topbar{position:sticky;top:0;z-index:15;display:flex;align-items:center;gap:14px;padding:12px 28px;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.tb-search{flex:1;max-width:460px;position:relative}
+.tb-search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--muted)}
+.tb-search input{padding:9px 12px 9px 36px;border-radius:10px;background:var(--bg);border-color:transparent}
+.tb-search input:focus{background:var(--card);border-color:var(--line)}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.tb-date{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:800;font-size:14px;flex:none}
+h1{font-size:23px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:15px;font-weight:800}
+.top{margin-bottom:20px}
+.card{border-radius:var(--radius);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 70%,transparent);padding:20px}
+.kpis{gap:14px;margin-bottom:18px}
+.kpi{border-radius:var(--radius);box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 70%,transparent);padding:16px 18px;position:relative;overflow:hidden}
+.kpi span{font-size:11.5px;letter-spacing:.06em}
+.kpi b{font-size:23px;margin-top:6px}
+.kpi.ik{display:flex;gap:14px;align-items:center}
+.kpis:has(.ik){grid-template-columns:repeat(auto-fit,minmax(205px,1fr))}
+.kpi.ik span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}
+.kpi .ic svg{width:22px;height:22px}
+.kpi em{display:block;font-style:normal;font-size:12px;color:var(--muted);margin-top:2px}
+.c1{background:#e3f1f2;color:#0b6e78}.c2{background:#e8eefc;color:#1d4ed8}.c3{background:#e5f4ec;color:#1f7a4a}.c4{background:#fdf1df;color:#a15c07}.c5{background:#fdecea;color:#b42318}.c6{background:#f1e9fd;color:#6d28d9}
+:root[data-theme="dark"] .c1,:root[data-theme="dark"] .c2,:root[data-theme="dark"] .c3,:root[data-theme="dark"] .c4,:root[data-theme="dark"] .c5,:root[data-theme="dark"] .c6{background:rgba(255,255,255,.07)}
+.btn{border-radius:9px;padding:9px 16px;box-shadow:0 1px 2px rgba(16,40,48,.12);transition:filter .15s,transform .05s}
+.btn:active{transform:translateY(1px)}
+.btn.ghost,.btn.danger{box-shadow:none}
+.btn.sm{padding:5px 11px;border-radius:8px}
+input,select,textarea{border-radius:9px;padding:9px 11px}
+th{background:color-mix(in srgb,var(--bg) 70%,var(--card));font-size:11px;letter-spacing:.06em;padding:10px 12px}
+th:first-child{border-top-left-radius:8px}th:last-child{border-top-right-radius:8px}
+td{padding:11px 12px}
+.pill{padding:3px 10px;font-size:11.5px}
+.seg{border-radius:10px;background:var(--card)}
+.seg button{padding:8px 14px}
+.banner{border-radius:12px}
+.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.quick a{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);text-decoration:none;color:var(--ink);font-weight:700;font-size:14px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);transition:transform .15s,box-shadow .15s}
+.quick a:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(16,40,48,.1)}
+.quick a .ic{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:none}
+.quick a .ic svg{width:19px;height:19px}
+.quick a small{display:block;font-weight:500;color:var(--muted);font-size:12px}
+.chart{display:flex;align-items:flex-end;gap:10px;height:180px;padding-top:10px}
+.chart .bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;min-width:0}
+.chart .bar i{display:block;width:100%;max-width:44px;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#14a3b0,var(--accent));min-height:3px}
+.chart .bar.today i{background:linear-gradient(180deg,#f2a541,#d9820f)}
+.chart .bar b{font-family:var(--font-num);font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
+.chart .bar span{font-size:11.5px;color:var(--muted);font-weight:600}
+.grid3{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px}
+.toplist{display:grid;gap:10px}
+.toplist div{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:13.5px}
+.toplist div i{grid-column:1/-1;height:6px;border-radius:9px;background:var(--accent-soft);overflow:hidden;display:block}
+.toplist div i s{display:block;height:100%;background:var(--accent);border-radius:9px}
+.toplist b{font-family:var(--font-num);font-size:12.5px}
+.hello{font-size:13px;color:var(--muted);font-weight:600;margin-bottom:2px}
+body.auth .topbar{display:none}
+body.auth #banner,body.auth #view{padding:0}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .side{width:auto;padding:8px 10px;gap:8px}
+  .brand{border-bottom:0;padding:0 4px}
+  .navsec{display:none}
+  nav a.on::before{display:none}
+  nav a{padding:8px 10px}
+  .topbar{padding:10px 14px;top:54px}
+  .tb-date{display:none}
+  #banner,#view{padding-left:14px;padding-right:14px}
+  .grid3{grid-template-columns:1fr}
+  .kpis:has(.ik){grid-template-columns:1fr 1fr}
+  .tb-right .btn{display:none}
+  .kpi.ik{flex-direction:column;align-items:flex-start;gap:8px}
+}
+@media print{.side,.topbar{display:none}}
+.avatar{background:#1d2b4f;color:#fff}
+.brand .mark img,.auth-logo .mk img{width:100%;height:100%;object-fit:contain;border-radius:inherit;display:block}
+.brand .mark:has(img),.auth-logo .mk:has(img){padding:2px;background:#fff}
+.auth-logo .mk:has(img){width:54px;height:54px;border-radius:50%}
+.chart .bar i{background:linear-gradient(180deg,#6b8af0,#1d2b4f)}
+/* popups */
+#toast{position:fixed;top:16px;right:16px;left:auto;bottom:auto;transform:none;display:flex;flex-direction:column;gap:10px;z-index:80;width:min(380px,calc(100vw - 32px));pointer-events:none}
+#toast .tst{pointer-events:auto;position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:13px 10px 15px 13px;box-shadow:0 12px 32px rgba(10,30,40,.16),0 2px 6px rgba(10,30,40,.06);overflow:hidden;animation:tin .38s cubic-bezier(.2,.9,.3,1.15) both;font-size:14px}
+#toast .tst.out{animation:tout .26s ease forwards}
+.tic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
+.tic svg{width:19px;height:19px}
+.tst.ok .tic{background:#16a34a}.tst.err .tic{background:#dc2626}.tst.warn .tic{background:#d97706}.tst.info .tic{background:#2563eb}
+.tbody{display:flex;flex-direction:column;gap:2px;padding-top:1px;min-width:0}
+.tbody b{font-weight:700;font-size:14.5px;line-height:1.3}
+.tbody span{color:var(--muted);font-size:13px;line-height:1.4}
+.tx{background:none;border:0;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:0 4px;border-radius:6px}
+.tx:hover{color:var(--ink);background:var(--bg)}
+.tbar{position:absolute;left:0;bottom:0;height:3px;width:100%;transform-origin:left;animation:tbar linear forwards;opacity:.85}
+.tst.ok .tbar{background:#16a34a}.tst.err .tbar{background:#dc2626}.tst.warn .tbar{background:#d97706}.tst.info .tbar{background:#2563eb}
+#toast .tst:hover .tbar{animation-play-state:paused}
+@keyframes tin{from{opacity:0;transform:translateX(40px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateX(40px) scale(.96)}}
+@keyframes tbar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.mback{position:fixed;inset:0;background:rgba(8,20,26,.5);backdrop-filter:blur(3px);display:grid;place-items:center;z-index:70;padding:16px;animation:fadein .18s ease both}
+.mback.out{animation:fadeout .18s ease forwards}
+.mbox{background:var(--card);border-radius:18px;padding:22px;max-width:400px;width:100%;border:1px solid var(--line);box-shadow:0 24px 60px rgba(0,0,0,.25);animation:popin .28s cubic-bezier(.2,.9,.3,1.2) both}
+.mbox p{margin:0 0 16px}
+.mbox.pop{text-align:center;position:relative;padding:26px 24px 22px}
+.mbox.pop h3{margin:12px 0 6px;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.mbox.pop p{color:var(--muted);margin:0 0 18px;font-size:14.5px;line-height:1.5}
+.mbox.big{max-width:420px}
+.picon{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;margin:0 auto}
+.picon svg{width:28px;height:28px}
+.picon.lg{width:76px;height:76px}
+.picon.err{background:#fdecea;color:#dc2626}.picon.info{background:#e8eefc;color:#2563eb}.picon.warn{background:#fdf1df;color:#d97706}.picon.ok{background:#e5f6ec;color:#16a34a}
+.tick{width:76px!important;height:76px!important}
+.tick circle{stroke:#16a34a;stroke-width:3;stroke-dasharray:150;stroke-dashoffset:150;animation:draw .55s ease-out .05s forwards}
+.tick path{stroke:#16a34a;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .35s ease-out .5s forwards}
+.pact{display:flex;gap:10px;justify-content:center}
+.pact .btn{flex:1;justify-content:center}
+.pact.col{flex-direction:column}
+.btn.danger.solid{background:#dc2626;color:#fff;border-color:#dc2626}
+.btn.danger.solid:hover{filter:brightness(.95)}
+.mx{position:absolute;top:10px;right:10px}
+.pcodes{display:flex;flex-direction:column;gap:6px;margin:0 0 16px;max-height:220px;overflow:auto}
+.pcodes div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border:1px dashed var(--line);border-radius:10px;font-family:var(--font-num);font-weight:700;font-size:15px}
+@keyframes popin{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes fadeout{to{opacity:0}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@media (max-width:600px){#toast{top:10px;right:50%;transform:translateX(50%)}}
+.navbadge{margin-left:auto;background:#f0a532;color:#3a2200;font-size:.7rem;font-weight:800;border-radius:99px;padding:1px 7px}
+.mbox.pop p{white-space:pre-line}
+table.plans input{width:100%}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="mark" id="admMark" style="color:#17224a">A</div><div><b>Admin Console</b><small id="brandSub">Lab Reporting</small></div></div>
+    <nav id="nav">
+      <div class="navsec">Overview</div>
+      <a href="#dashboard" data-r="dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></a>
+      <div class="navsec">Sales</div>
+      <a href="#codes" data-r="codes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l3 3M14 9l2 2"/></svg><span>Activation Codes</span></a>
+      <a href="#labs" data-r="labs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg><span>Labs / Customers</span></a>
+      <a href="#payments" data-r="payments"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span>Payments</span><b class="navbadge" id="payBadge" hidden></b></a>
+      <div class="navsec">System</div>
+      <a href="#settings" data-r="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Software Settings</span></a>
+      <a href="#tools" data-r="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Tools</span></a>
+    </nav>
+    <div class="foot"><div id="whoami"></div><a class="btn ghost sm" id="openLab" href="./" target="_blank" rel="noopener" style="margin-top:8px">Open lab website</a><button class="btn ghost sm" id="logoutBtn" type="button" style="margin-top:6px;display:none">Log out</button></div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div class="tb-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gq" type="search" placeholder="Search labs by name, email or mobile… (press Enter)" aria-label="Search labs"></div>
+      <div class="tb-right"><span class="tb-date" id="tbDate"></span><a class="btn sm" href="#codes">+ Activation code</a><div class="avatar" id="tbAv">A</div></div>
+    </header>
+    <div id="banner"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="modal"></div>
+<div id="toast"></div>
+<script>
+"use strict";
+/* ============ Admin Console: sell and manage the lab software ============ */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const DAY = 86400000;
+const tsMs = t => t ? (typeof t.toMillis === "function" ? t.toMillis() : +new Date(t)) : 0;
+const fmtD = ms => ms ? new Date(ms).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+const inr = n => "₹" + (Math.round(+n || 0)).toLocaleString("en-IN");
+const planLabel = d => d % 365 === 0 ? (d / 365) + (d === 365 ? " year" : " years") : d % 30 === 0 ? (d / 30) + (d === 30 ? " month" : " months") : d + " days";
+const labUrl = () => location.origin + location.pathname.replace(/admin\.html$/, "");
+const phone91 = m => { const d = String(m || "").replace(/\D/g, ""); return d.length === 10 ? "91" + d : d; };
+const ymdIn = ms => { const d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
+
+/* ---------------- popups: notifications, confirm dialog, success popup ---------------- */
+const POP_SVG = {
+  ok: '<path d="m6 12.5 4 4 8-9"/>',
+  err: '<path d="M12 7.5v5.5M12 16.6v.1"/>',
+  warn: '<path d="M12 8v4.6M12 16.2v.1"/>',
+  info: '<path d="M12 11v5.5M12 7.6v.1"/>',
+  del: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  ask: '<path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.1-1.5 2.1v.4M12 17.4v.1"/>'
+};
+const popIcon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${POP_SVG[k] || POP_SVG.info}</svg>`;
+// toast(message, kind?, title?) - kind: "ok" (default) | "err" | "warn" | "info"
+function toast(msg, kind, title) {
+  const k = ["err", "warn", "info"].includes(kind) ? kind : "ok";
+  let t = title, m = String(msg ?? "");
+  if (!t) { const i = m.search(/[.:!?](\s|$)/); if (i > 0 && i < 70 && i < m.length - 2) { t = m.slice(0, i + (m[i] === "!" || m[i] === "?" ? 1 : 0)); m = m.slice(i + 1).trim(); } else { t = m.replace(/\.$/, ""); m = ""; } }
+  const box = $("#toast"); if (!box) return;
+  while (box.children.length >= 4) box.firstElementChild.remove();
+  const el = document.createElement("div");
+  el.className = "tst " + k; el.setAttribute("role", k === "err" ? "alert" : "status");
+  const dur = { ok: 3.4, info: 4.5, warn: 5.5, err: 7 }[k];
+  el.innerHTML = `<div class="tic">${popIcon(k)}</div><div class="tbody"><b></b>${m ? "<span></span>" : ""}</div><button class="tx" type="button" aria-label="Close">&times;</button><i class="tbar" style="animation-duration:${dur}s"></i>`;
+  el.querySelector("b").textContent = t; if (m) el.querySelector("span").textContent = m;
+  const close = () => { if (el.classList.contains("out")) return; el.classList.add("out"); setTimeout(() => el.remove(), 260); };
+  el.querySelector(".tx").onclick = close; el.querySelector(".tbar").addEventListener("animationend", close);
+  box.appendChild(el);
+}
+// confirmBox(message, okLabel?, {title}?) -> Promise<boolean>
+function confirmBox(msg, ok = "Delete", opt = {}) {
+  return new Promise(res => {
+    const m = $("#modal"), danger = /delete|remove|log ?out|pause|discard/i.test(ok);
+    const title = opt.title || (danger ? (/log ?out/i.test(ok) ? "Log out?" : "Are you sure?") : "Please confirm");
+    m.innerHTML = `<div class="mback"><div class="mbox pop" role="alertdialog" aria-modal="true" aria-labelledby="mTitle"><div class="picon ${danger ? "err" : "info"}">${popIcon(danger ? "del" : "ask")}</div><h3 id="mTitle"></h3><p></p><div class="pact"><button class="btn ghost" data-a="0" id="mCancel" type="button">Cancel</button><button class="btn ${danger ? "danger solid" : ""}" data-a="1" id="mOk" type="button"></button></div></div></div>`;
+    m.querySelector("h3").textContent = title; m.querySelector("p").textContent = msg; $("#mOk").textContent = ok;
+    const done = v => { document.removeEventListener("keydown", key, true); const b = m.querySelector(".mback"); if (b) b.classList.add("out"); setTimeout(() => { m.innerHTML = ""; }, 180); m.onclick = null; res(v); };
+    const key = e => { if (e.key === "Escape") { e.preventDefault(); done(false); } else if (e.key === "Enter" && !danger) { e.preventDefault(); done(true); } };
+    document.addEventListener("keydown", key, true);
+    (danger ? $("#mCancel") : $("#mOk")).focus();
+    m.onclick = e => { const a = e.target.dataset && e.target.dataset.a; if (a != null) done(a === "1"); else if (e.target.classList.contains("mback")) done(false); };
+  });
+}
+// successPop({ title, msg, kind?, html?, actions: [{ label, primary?, fn? }] }) - big popup with an animated tick
+function successPop(o) {
+  const m = $("#modal"), k = o.kind || "ok";
+  const acts = (o.actions && o.actions.length ? o.actions : [{ label: "OK", primary: true }]);
+  const icon = k === "ok" ? `<svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23" fill="none"/><path fill="none" d="M15 27l7 7 15-16"/></svg>` : popIcon(k);
+  m.innerHTML = `<div class="mback"><div class="mbox pop big" role="dialog" aria-modal="true" aria-labelledby="mTitle"><button class="tx mx" type="button" aria-label="Close" data-x="1">&times;</button><div class="picon ${k} lg">${icon}</div><h3 id="mTitle"></h3>${o.msg ? "<p></p>" : ""}${o.html || ""}<div class="pact col">${acts.map((a, i) => `<button class="btn ${a.primary ? "" : "ghost"}" type="button" data-i="${i}">${esc(a.label)}</button>`).join("")}</div></div></div>`;
+  m.querySelector("h3").textContent = o.title || "Done"; if (o.msg) m.querySelector("p").textContent = o.msg;
+  const close = () => { document.removeEventListener("keydown", key, true); const b = m.querySelector(".mback"); if (b) b.classList.add("out"); setTimeout(() => { if (m.querySelector(".mback.out")) m.innerHTML = ""; }, 180); m.onclick = null; };
+  const key = e => { if (e.key === "Escape") { e.preventDefault(); close(); } };
+  document.addEventListener("keydown", key, true);
+  m.onclick = e => {
+    const b = e.target.closest("button");
+    if (b && b.dataset.i != null) { const a = acts[+b.dataset.i]; close(); if (a.fn) a.fn(); return; }
+    if ((b && b.dataset.x) || e.target.classList.contains("mback")) close();
+  };
+  const first = m.querySelector(".pact .btn"); first && first.focus();
+}
+function modal(html) { $("#modal").innerHTML = `<div class="mback"><div class="mbox" role="dialog" aria-modal="true">${html}</div></div>`; }
+function closeModal() { $("#modal").innerHTML = ""; }
+function newCode() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", r = new Uint32Array(8); crypto.getRandomValues(r);
+  const s = Array.from(r, x => A[x % A.length]).join(""); return "LAB-" + s.slice(0, 4) + "-" + s.slice(4);
+}
+function downloadCSV(name, rows) {
+  const q = v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const blob = new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+const errMsg = e => e && e.code === "permission-denied" ? "Permission denied. Check that your email is in isAdmin() in the Firestore rules." : "Failed: " + (e && (e.message || e.code) || "unknown error");
+
+/* ---------------- state ---------------- */
+const S = { db: null, user: null, status: "loading", codes: [], users: [], lic: {}, app: {}, fresh: [], dirty: false,
+  codeQ: { f: "all", q: "" }, labQ: { f: "all", q: "" } };
+const appName = () => S.app.appName || window.APP_NAME || "Lab Reporting";
+
+function labsList() {
+  const list = S.users.map(u => ({ ...u, lic: S.lic[u.id] || null }));
+  Object.keys(S.lic).forEach(id => { if (!list.some(l => l.id === id)) list.push({ id, email: S.lic[id].email, lic: S.lic[id] }); });
+  return list;
+}
+function stateOf(l) {
+  const lic = l.lic; if (!lic) return "none";
+  if (lic.suspended) return "paused";
+  const left = tsMs(lic.validUntil) - Date.now();
+  if (left <= 0) return lic.trial ? "trialEnded" : "expired";
+  if (lic.trial) return "trial";
+  return left <= 7 * DAY ? "expiring" : "active";
+}
+const ST = { trial: ["pending", "Free demo"], trialEnded: ["due", "Demo ended"], active: ["completed", "Active"], expiring: ["pending", "Expiring soon"], expired: ["due", "Expired"], paused: ["due", "Paused"], none: ["pending", "Not activated"] };
+const pill = st => `<span class="pill ${ST[st][0]}">${ST[st][1]}</span>`;
+const daysLeft = l => l.lic ? Math.ceil((tsMs(l.lic.validUntil) - Date.now()) / DAY) : null;
+function codeMessage(c) {
+  return `Namaste! Aapka ${appName()} activation code: ${c.id} (${planLabel(c.days)})\n\n1. Website kholiye: ${labUrl()}\n2. "Create an account" se apni lab ka account banaiye\n3. "Plan & Activation" mein yeh code daaliye`;
+}
+function remindMessage(l) {
+  const end = l.lic ? fmtD(tsMs(l.lic.validUntil)) : "";
+  const sup = S.app.supportPhone ? ` Sampark: ${S.app.supportPhone}` : "";
+  return stateOf(l) === "none"
+    ? `Namaste ${l.ownerName || ""}, aapne ${appName()} par ${l.labName || "apni lab"} ka account banaya hai. Software chalu karne ke liye activation code lijiye.${sup}`
+    : `Namaste ${l.ownerName || ""}, ${l.labName || "aapki lab"} ka ${appName()} plan ${end} ko ${stateOf(l) === "expired" ? "khatam ho gaya hai" : "khatam ho raha hai"}. Renew karne ke liye naya activation code lijiye.${sup}`;
+}
+const waLink = (mobile, text) => "https://wa.me/" + phone91(mobile) + "?text=" + encodeURIComponent(text);
+
+/* ---------------- router ---------------- */
+const views = {};
+const cur = () => (location.hash || "#dashboard").slice(1);
+function render() {
+  document.body.classList.toggle("auth", S.status === "login" || S.status === "noconfig");
+  $("#whoami").textContent = S.user ? S.user.email : "";
+  $("#logoutBtn").style.display = S.user ? "" : "none";
+  $("#brandSub").textContent = appName();
+  if (window.DEFAULT_LOGO && !$("#admMark img")) $("#admMark").innerHTML = `<img src="${window.DEFAULT_LOGO}" alt="">`;
+  $("#tbDate").textContent = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+  $("#tbAv").textContent = (S.user && S.user.email || "A").charAt(0).toUpperCase(); $("#tbAv").title = S.user ? S.user.email : "";
+  $("#openLab").href = labUrl();
+  { const n = (S.payments || []).filter(p => p.status === "pending").length, b = $("#payBadge"); if (b) { b.hidden = !n; b.textContent = n; } }
+  if (S.status === "noconfig") { $("#view").innerHTML = `<div class="card login" style="margin:60px auto"><h1>Setup needed</h1><p>Firebase is not connected. Fill firebase-config.js.</p></div>`; return; }
+  if (S.status === "login") { $("#view").innerHTML = loginHtml(); bindLogin(); return; }
+  const r = views[cur()] ? cur() : "dashboard";
+  $$("#nav a").forEach(a => a.classList.toggle("on", a.dataset.r === r));
+  $("#banner").innerHTML = S.status === "loading" ? `<div class="banner">Loading…</div>` : S.status === "denied" ? `<div class="banner">This account can't read admin data. Add your email to isAdmin() in the Firestore rules and publish them.</div>` : "";
+  $("#view").innerHTML = views[r].html();
+  views[r].bind && views[r].bind();
+}
+function onData() { if (S.dirty) return; render(); }
+window.addEventListener("hashchange", () => { S.dirty = false; window.scrollTo(0, 0); render(); });
+document.addEventListener("keydown", e => {
+  if (e.target && e.target.id === "gq" && e.key === "Enter") { S.labQ = { f: "all", q: e.target.value }; e.target.value = ""; if (location.hash === "#labs") render(); else location.hash = "labs"; }
+});
+const ICONS = {
+  users: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5"/>',
+  bill: '<path d="M6 4h12M6 9h12M14 20 7 13h3a4 4 0 0 0 0-9"/>',
+  wallet: '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20M16 15h2"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  plus: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',
+  file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  flask: '<path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l3 3M14 9l2 2"/>',
+  lab: '<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  x: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>'
+};
+const ic = (k, c) => `<i class="ic ${c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ""}</svg></i>`;
+const kpiI = (k, c, label, val, sub, cls) => `<div class="kpi ik ${cls || ""}">${ic(k, c)}<div><span>${label}</span><b>${val}</b>${sub ? `<em>${sub}</em>` : ""}</div></div>`;
+const hello = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
+
+
+/* ---------------- login ---------------- */
+function loginHtml() {
+  return `<div class="auth-wrap"><aside class="auth-brand" style="background:radial-gradient(120% 90% at 0% 0%,#2b3f73 0%,#1d2b4f 45%,#111a33 100%)">
+      <div class="auth-logo"><div class="mk" style="color:#1d2b4f">${window.DEFAULT_LOGO ? `<img src="${window.DEFAULT_LOGO}" alt="">` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12l2 2 4-4"/></svg>`}</div><div><b>Admin Console</b><small>${esc(appName())}</small></div></div>
+      <div class="auth-pitch"><h2>Manage your software business</h2><p>Make activation codes, see every lab that uses your software, renew or pause plans, and track your sales.</p></div>
+      <div class="auth-foot"><span>Only for the software owner</span></div>
+    </aside><section class="auth-side"><div class="auth-card">
+      <h1>Admin log in</h1><div class="sub">Use your owner email</div>
+      <form class="form" id="loginForm">
+        <label for="lg_email">Email<input id="lg_email" type="email" autocomplete="username" required></label>
+        <label for="lg_pass">Password<div class="pw"><input id="lg_pass" type="password" autocomplete="current-password" required><button type="button" id="pwT">Show</button></div></label>
+        <button class="btn wide" type="submit" id="lg_btn" style="background:#1d2b4f;border-color:#1d2b4f">Log in</button>
+      </form>
+      <div class="auth-alt">Lab owner? <a href="./">Go to the lab website</a></div>
+    </div></section></div>`;
+}
+function bindLogin() {
+  $("#pwT").onclick = () => { const i = $("#lg_pass"); const s = i.type === "password"; i.type = s ? "text" : "password"; $("#pwT").textContent = s ? "Hide" : "Show"; };
+  $("#loginForm").onsubmit = async e => {
+    e.preventDefault(); $("#lg_btn").disabled = true;
+    try { await firebase.auth().signInWithEmailAndPassword($("#lg_email").value.trim(), $("#lg_pass").value); }
+    catch (err) { $("#lg_btn").disabled = false; const c = err.code || ""; toast(c.includes("invalid") || c.includes("wrong") || c.includes("not-found") ? "Email or password is wrong." : "Login failed: " + (err.message || c), "err"); }
+  };
+}
+
+/* ---------------- dashboard ---------------- */
+views.dashboard = {
+  html() {
+    const L = labsList(), now = Date.now();
+    const cnt = st => L.filter(l => stateOf(l) === st).length;
+    const used = S.codes.filter(c => c.used);
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+    const revTotal = used.reduce((a, c) => a + (+c.price || 0), 0);
+    const revMonth = used.filter(c => tsMs(c.usedAt) >= monthStart).reduce((a, c) => a + (+c.price || 0), 0);
+    const expiring = L.filter(l => ["expiring", "expired"].includes(stateOf(l))).sort((a, b) => tsMs(a.lic.validUntil) - tsMs(b.lic.validUntil)).slice(0, 8);
+    const recentLabs = L.slice().sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt)).slice(0, 6);
+    const recentAct = used.slice().sort((a, b) => tsMs(b.usedAt) - tsMs(a.usedAt)).slice(0, 6);
+    const months = []; for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); const a = d.getTime(), b = new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime(); const l = used.filter(c => tsMs(c.usedAt) >= a && tsMs(c.usedAt) < b); months.push({ lab: d.toLocaleDateString("en-IN", { month: "short" }), amt: l.reduce((x, c) => x + (+c.price || 0), 0), n: l.length, cur: i === 0 }); }
+    const mmax = Math.max(1, ...months.map(m => m.amt));
+    const act = cnt("active") + cnt("expiring"), share = L.length ? Math.round(act / L.length * 100) : 0;
+    return `<div class="top"><div><div class="hello">${hello()} 👋</div><h1>Admin Dashboard</h1><div class="sub">${esc(appName())} · business overview</div></div>
+        <div class="actions"><a class="btn ghost" href="#labs">All labs</a><a class="btn" href="#codes">+ Make activation code</a></div></div>
+      <div class="kpis">
+        ${kpiI("lab", "c2", "Total labs", L.length, cnt("none") + " not activated")}
+        ${kpiI("check", "c3", "Active labs", act, share + "% of all labs")}
+        ${kpiI("clock", "c4", "Expiring in 7 days", cnt("expiring"), "Send reminders", cnt("expiring") ? "alert" : "")}
+        ${kpiI("x", "c5", "Expired", cnt("expired"), "Renewal chance")}
+        ${kpiI("wallet", "c1", "Sales this month", inr(revMonth), "Total " + inr(revTotal))}
+        ${kpiI("key", "c6", "Unused codes", S.codes.filter(c => !c.used).length, used.length + " used")}
+      </div>
+      <div class="quick">
+        <a href="#codes">${ic("key", "c6")}<div>Make code<small>Sell a new plan</small></div></a>
+        <a href="#labs">${ic("lab", "c2")}<div>Manage labs<small>Extend, pause, contact</small></div></a>
+        <a href="#settings">${ic("bill", "c1")}<div>Price &amp; notice<small>Shown to labs</small></div></a>
+        <a href="${esc(labUrl())}" target="_blank" rel="noopener">${ic("file", "c3")}<div>Lab website<small>Open in new tab</small></div></a>
+      </div>
+      <section class="card" style="margin-bottom:16px"><div class="top" style="margin-bottom:6px"><h2 style="margin:0">Sales — last 6 months</h2><div class="small muted"><b>${inr(months.reduce((a, m) => a + m.amt, 0))}</b> · ${months.reduce((a, m) => a + m.n, 0)} activations</div></div>
+        <div class="chart">${months.map(m => `<div class="bar ${m.cur ? "today" : ""}" title="${m.n} activations"><b>${m.amt ? inr(m.amt) : ""}</b><i style="height:${Math.round(m.amt / mmax * 120)}px"></i><span>${m.lab}</span></div>`).join("")}</div></section>
+      <section class="card" style="margin-bottom:16px"><h2>Renewals due</h2>
+        ${expiring.length ? `<div class="tbl-wrap"><table><thead><tr><th>Lab</th><th>Mobile</th><th>Plan till</th><th>Status</th><th></th></tr></thead><tbody>${expiring.map(l => `<tr>
+          <td><b>${esc(l.labName || l.email)}</b><div class="small muted">${esc(l.ownerName || "")}</div></td><td>${esc(l.mobile || "—")}</td>
+          <td class="small">${esc(fmtD(tsMs(l.lic.validUntil)))}</td><td>${pill(stateOf(l))}</td>
+          <td>${l.mobile ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(waLink(l.mobile, remindMessage(l)))}">WhatsApp reminder</a>` : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No renewals due. All plans are fine.</div>`}
+      </section>
+      <div class="grid2">
+        <section class="card"><h2>New sign-ups</h2>${recentLabs.length ? `<div class="tbl-wrap"><table><tbody>${recentLabs.map(l => `<tr><td><b>${esc(l.labName || "—")}</b><div class="small muted">${esc(l.email || "")}</div></td><td class="small">${esc(fmtD(tsMs(l.createdAt)))}</td><td>${pill(stateOf(l))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No labs yet. Share ${esc(labUrl())} with customers.</div>`}</section>
+        <section class="card"><h2>Recent activations</h2>${recentAct.length ? `<div class="tbl-wrap"><table><tbody>${recentAct.map(c => `<tr><td class="num" style="text-align:left">${esc(c.id)}</td><td class="small">${esc(c.usedEmail || "")}</td><td class="small">${esc(planLabel(c.days))}</td><td class="num">${c.price ? inr(c.price) : ""}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No codes used yet.</div>`}</section>
+      </div>`;
+  }
+};
+
+/* ---------------- codes ---------------- */
+views.codes = {
+  html() {
+    const Q = S.codeQ, q = Q.q.trim().toLowerCase();
+    const list = S.codes.filter(c => (Q.f === "all" || (Q.f === "unused" ? !c.used : c.used)) && (!q || [c.id, c.note, c.usedEmail].join(" ").toLowerCase().includes(q)));
+    return `<div class="top"><div><h1>Activation Codes</h1><div class="sub">Make a code, send it to the lab owner, their account turns on when they enter it</div></div>
+        <button class="btn ghost" id="csv" type="button">Download CSV</button></div>
+      <section class="card form" style="margin-bottom:16px">
+        <h2>Make new code</h2>
+        <div class="row">
+          <label for="cg_plan">Plan<select id="cg_plan"><option value="7">7-day free trial</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option><option value="365" selected>1 year</option><option value="730">2 years</option><option value="custom">Custom days…</option></select></label>
+          <label for="cg_days" id="cg_daysWrap" style="display:none">Days<input id="cg_days" type="number" min="1" max="3650" value="15"></label>
+          <label for="cg_price">Price received (₹)<input id="cg_price" type="number" min="0" step="1" placeholder="e.g. 3000"></label>
+          <label for="cg_count">How many<input id="cg_count" type="number" min="1" max="20" value="1"></label>
+        </div>
+        <label for="cg_note">Customer name / mobile / note<input id="cg_note" placeholder="e.g. Sharma Lab, Gorakhpur, 98xxxxxxxx"></label>
+        <div><button class="btn" id="cg_btn" type="button">Make code</button></div>
+        <p class="small muted" style="margin:0">Plan days start when the lab owner enters the code. Each code works only once.</p>
+      </section>
+      <section class="card">
+        <div class="actions" style="margin-bottom:12px">
+          <input id="cq" class="search" type="search" placeholder="Search code, customer, email…" value="${esc(Q.q)}" aria-label="Search codes">
+          <div class="seg" id="cf">${[["all", "All"], ["unused", "Unused"], ["used", "Used"]].map(([k, l]) => `<button type="button" data-k="${k}" class="${Q.f === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>Code</th><th>Plan</th><th class="num">Price</th><th>Customer / note</th><th>Made</th><th>Status</th><th></th></tr></thead><tbody>
+        ${list.map(c => `<tr class="${S.fresh.includes(c.id) ? "fresh" : ""}">
+          <td class="num" style="text-align:left;font-weight:600">${esc(c.id)}</td><td>${esc(planLabel(c.days))}</td><td class="num">${c.price ? inr(c.price) : "—"}</td>
+          <td class="small">${esc(c.note || "")}</td><td class="small">${esc(fmtD(tsMs(c.createdAt)))}</td>
+          <td>${c.used ? `<span class="pill completed">Used</span><div class="small muted">${esc(c.usedEmail || "")} · ${esc(fmtD(tsMs(c.usedAt)))}</div>` : `<span class="pill pending">Unused</span>`}</td>
+          <td><div class="actions">${c.used ? "" : `<button class="btn ghost sm" data-copy="${esc(c.id)}">Copy</button><a class="btn ghost sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(codeMessage(c))}">WhatsApp</a><button class="btn danger sm" data-del="${esc(c.id)}">Delete</button>`}</div></td></tr>`).join("") || `<tr><td colspan="7" class="empty">No codes${Q.f !== "all" || q ? " match" : " yet"}.</td></tr>`}
+        </tbody></table></div></section>`;
+  },
+  bind() {
+    const plan = $("#cg_plan");
+    plan.onchange = () => { $("#cg_daysWrap").style.display = plan.value === "custom" ? "" : "none"; };
+    ["cg_days", "cg_price", "cg_count", "cg_note"].forEach(id => $("#" + id).addEventListener("input", () => S.dirty = true));
+    $("#cg_btn").onclick = async () => {
+      const days = plan.value === "custom" ? parseInt($("#cg_days").value, 10) : parseInt(plan.value, 10);
+      const n = Math.min(20, Math.max(1, parseInt($("#cg_count").value, 10) || 1));
+      const price = Math.max(0, Math.round(+$("#cg_price").value || 0));
+      if (!(days >= 1 && days <= 3650)) { toast("Days must be between 1 and 3650.", "err"); return; }
+      $("#cg_btn").disabled = true;
+      try {
+        const b = S.db.batch(), made = [];
+        for (let i = 0; i < n; i++) { const code = newCode(); made.push(code); b.set(S.db.doc("codes/" + code), { days, price, used: false, note: $("#cg_note").value.trim(), createdAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+        await b.commit(); S.fresh = made; S.dirty = false; S.codeQ = { f: "all", q: "" };
+        render();
+        const info = { days, price };
+        successPop({ title: n === 1 ? "Activation code ready" : n + " activation codes ready", msg: planLabel(days) + (price ? " · " + inr(price) + " each" : "") + ". Send a code to the lab owner.",
+          html: `<div class="pcodes">${made.map(c => `<div><span>${esc(c)}</span></div>`).join("")}</div>`,
+          actions: [{ label: n === 1 ? "Copy code with instructions" : "Copy all codes", primary: true, fn: async () => { try { await navigator.clipboard.writeText(made.map(c => codeMessage({ id: c, ...info })).join("\n\n----------\n\n")); toast("Copied. Paste it in WhatsApp or SMS."); } catch (e) { toast("Copy failed. Select the code and copy it by hand.", "err"); } } }]
+            .concat(n === 1 ? [{ label: "Send on WhatsApp", fn: () => window.open("https://wa.me/?text=" + encodeURIComponent(codeMessage({ id: made[0], ...info })), "_blank") }] : []).concat([{ label: "Close" }]) });
+      } catch (e) { $("#cg_btn").disabled = false; toast(errMsg(e), "err"); }
+    };
+    $("#cq").oninput = e => { S.codeQ.q = e.target.value; const pos = e.target.selectionStart; render(); const i = $("#cq"); i.focus(); i.setSelectionRange(pos, pos); };
+    $$("#cf button").forEach(b => b.onclick = () => { S.codeQ.f = b.dataset.k; render(); });
+    $$("[data-copy]").forEach(b => b.onclick = async () => { const c = S.codes.find(x => x.id === b.dataset.copy); try { await navigator.clipboard.writeText(codeMessage(c)); toast("Code and instructions copied"); } catch (e) { toast("Copy failed. Select the code and copy it by hand.", "err"); } });
+    $$("[data-del]").forEach(b => b.onclick = async () => { if (!(await confirmBox("Delete code " + b.dataset.del + "? It will stop working."))) return; try { await S.db.doc("codes/" + b.dataset.del).delete(); toast("Code deleted"); } catch (e) { toast(errMsg(e), "err"); } });
+    $("#csv").onclick = () => downloadCSV("activation-codes.csv", [["Code", "Days", "Price", "Note", "Made", "Used", "Used by", "Used on"], ...S.codes.map(c => [c.id, c.days, c.price || 0, c.note || "", fmtD(tsMs(c.createdAt)), c.used ? "Yes" : "No", c.usedEmail || "", c.used ? fmtD(tsMs(c.usedAt)) : ""])]);
+  }
+};
+
+/* ---------------- labs ---------------- */
+views.labs = {
+  html() {
+    const Q = S.labQ, q = Q.q.trim().toLowerCase();
+    const all = labsList().sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    const list = all.filter(l => { const st = stateOf(l); return (Q.f === "all" || (Q.f === "active" ? ["active", "expiring"].includes(st) : st === Q.f)) && (!q || [l.labName, l.ownerName, l.mobile, l.email].join(" ").toLowerCase().includes(q)); });
+    return `<div class="top"><div><h1>Labs / Customers</h1><div class="sub">${all.length} labs have signed up</div></div><button class="btn ghost" id="csv" type="button">Download CSV</button></div>
+      <section class="card">
+        <div class="actions" style="margin-bottom:12px">
+          <input id="lq" class="search" type="search" placeholder="Search lab, owner, mobile, email…" value="${esc(Q.q)}" aria-label="Search labs">
+          <div class="seg" id="lf">${[["all", "All"], ["active", "Active"], ["expiring", "Expiring"], ["expired", "Expired"], ["none", "Not activated"], ["paused", "Paused"]].map(([k, l]) => `<button type="button" data-k="${k}" class="${Q.f === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>Lab</th><th>Contact</th><th>Joined</th><th>Plan till</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        ${list.map(l => { const st = stateOf(l), dl = daysLeft(l); return `<tr>
+          <td><b>${esc(l.labName || "—")}</b><div class="small muted">${esc(l.ownerName || "")}</div></td>
+          <td>${l.mobile ? `<a href="tel:${esc(l.mobile)}" style="color:inherit">${esc(l.mobile)}</a>` : "—"}<div class="small muted">${esc(l.email || "")}</div></td>
+          <td class="small">${esc(fmtD(tsMs(l.createdAt)))}</td>
+          <td class="small">${l.lic ? esc(fmtD(tsMs(l.lic.validUntil))) + (dl > 0 ? `<div class="muted">${dl} days left</div>` : "") : "—"}</td>
+          <td>${pill(st)}</td>
+          <td><div class="actions">
+            ${l.mobile ? `<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(waLink(l.mobile, remindMessage(l)))}">WhatsApp</a>` : ""}
+            <button class="btn ghost sm" data-ext="${esc(l.id)}" data-days="30">+1M</button>
+            <button class="btn ghost sm" data-ext="${esc(l.id)}" data-days="365">+1Y</button>
+            <button class="btn ghost sm" data-set="${esc(l.id)}">Set date</button>
+            ${l.lic ? `<button class="btn ${l.lic.suspended ? "ghost" : "danger"} sm" data-sus="${esc(l.id)}">${l.lic.suspended ? "Resume" : "Pause"}</button>` : ""}
+          </div></td></tr>`; }).join("") || `<tr><td colspan="6" class="empty">No labs${Q.f !== "all" || q ? " match" : " yet"}.</td></tr>`}
+        </tbody></table></div></section>`;
+  },
+  bind() {
+    $("#lq").oninput = e => { S.labQ.q = e.target.value; const pos = e.target.selectionStart; render(); const i = $("#lq"); i.focus(); i.setSelectionRange(pos, pos); };
+    $$("#lf button").forEach(b => b.onclick = () => { S.labQ.f = b.dataset.k; render(); });
+    const setUntil = async (id, ms, msg) => {
+      const l = S.lic[id], u = S.users.find(x => x.id === id) || {};
+      try {
+        await S.db.doc("licenses/" + id).set({ code: (l && l.code) || "ADMIN", days: (l && l.days) || 0, email: (l && l.email) || u.email || "", suspended: !!(l && l.suspended), validUntil: firebase.firestore.Timestamp.fromMillis(ms) }, { merge: true });
+        toast(msg + " " + fmtD(ms));
+      } catch (e) { toast(errMsg(e), "err"); }
+    };
+    $$("[data-ext]").forEach(b => b.onclick = () => { const id = b.dataset.ext, l = S.lic[id]; const base = l && tsMs(l.validUntil) > Date.now() ? tsMs(l.validUntil) : Date.now(); setUntil(id, base + (+b.dataset.days) * DAY, "Plan extended till"); });
+    $$("[data-set]").forEach(b => b.onclick = () => {
+      const id = b.dataset.set, l = S.lic[id];
+      modal(`<h2>Set plan end date</h2><label for="sd">Plan valid till<input id="sd" type="date" value="${ymdIn(l ? tsMs(l.validUntil) : Date.now() + 365 * DAY)}"></label><div class="actions" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" id="sdNo">Cancel</button><button class="btn" id="sdYes">Save</button></div>`);
+      $("#sdNo").onclick = closeModal;
+      $("#sdYes").onclick = () => { const v = $("#sd").value; if (!v) return; closeModal(); setUntil(id, new Date(v + "T23:59:00").getTime(), "Plan set till"); };
+    });
+    $$("[data-sus]").forEach(b => b.onclick = async () => {
+      const id = b.dataset.sus, l = S.lic[id];
+      if (!l.suspended && !(await confirmBox("Pause this lab? They can view old reports but can't add patients until you resume.", "Pause"))) return;
+      try { await S.db.doc("licenses/" + id).update({ suspended: !l.suspended }); toast(l.suspended ? "Lab resumed" : "Lab paused"); } catch (e) { toast(errMsg(e), "err"); }
+    });
+    $("#csv").onclick = () => downloadCSV("labs.csv", [["Lab", "Owner", "Mobile", "Email", "Joined", "Plan till", "Status"], ...labsList().map(l => [l.labName || "", l.ownerName || "", l.mobile || "", l.email || "", fmtD(tsMs(l.createdAt)), l.lic ? fmtD(tsMs(l.lic.validUntil)) : "", ST[stateOf(l)][1]])]);
+  }
+};
+
+/* ---------------- online payments ---------------- */
+views.payments = {
+  html() {
+    const P = S.payments || [], pend = P.filter(p => p.status === "pending");
+    const sum = P.filter(p => p.status === "approved").reduce((a, p) => a + (+p.amount || 0), 0);
+    const row = p => `<tr><td class="small">${esc(fmtD(tsMs(p.createdAt)))}</td><td><b>${esc(p.labName || "-")}</b><div class="small muted">${esc(p.email || "")}${p.mobile ? " · " + esc(p.mobile) : ""}</div></td>
+      <td>${esc(planLabel(+p.days || 0))}</td><td class="num"><b>${inr(p.amount)}</b></td>
+      <td><a class="small" href="https://dashboard.razorpay.com/app/payments/${encodeURIComponent(p.paymentId || p.id)}" target="_blank" rel="noopener" style="font-family:var(--font-num)">${esc(p.paymentId || p.id)} ↗</a></td>
+      <td>${p.status === "pending" ? `<div class="actions" style="gap:6px;flex-wrap:nowrap"><button class="btn sm" data-ok="${esc(p.id)}" type="button">Activate plan</button><button class="btn ghost sm" data-no="${esc(p.id)}" type="button">Reject</button></div>` : `<span class="pill ${p.status === "approved" ? "completed" : "due"}">${p.status === "approved" ? "Activated" : "Rejected"}</span>`}</td></tr>`;
+    return `<div class="top"><div><h1>Payments</h1><div class="sub">${pend.length} waiting · ${inr(sum)} received online</div></div></div>
+      ${pend.length ? `<div class="banner" style="background:#fff7e6;color:#7a4300;border-color:#f6d39a">Check each payment in your Razorpay dashboard (click the payment ID). If it shows <b>Captured</b>, press <b>Activate plan</b>.</div>` : ""}
+      <section class="card">${P.length ? `<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Lab</th><th>Plan</th><th class="num">Amount</th><th>Razorpay payment ID</th><th></th></tr></thead><tbody>${P.map(row).join("")}</tbody></table></div>`
+        : `<p class="muted" style="margin:0">No online payments yet. Set the plans and your Razorpay Key ID in Software Settings. Labs then pay from their Plan &amp; Activation page.</p>`}</section>`;
+  },
+  bind() {
+    $$("[data-ok]").forEach(b => b.onclick = async () => {
+      const p = S.payments.find(x => x.id === b.dataset.ok); if (!p) return;
+      if (!(await confirmBox(`Activate the ${planLabel(+p.days)} plan for ${p.labName || p.email}?\n\nFirst check that payment ${p.paymentId} for ${inr(p.amount)} shows "Captured" in Razorpay.`, "Activate plan", { title: "Activate plan?" }))) return;
+      b.disabled = true;
+      try {
+        const cur = S.lic[p.uid], now = Date.now();
+        const base = cur && !cur.suspended && tsMs(cur.validUntil) > now ? tsMs(cur.validUntil) : now;
+        const until = base + (+p.days) * DAY;
+        const batch = S.db.batch();
+        batch.set(S.db.doc("licenses/" + p.uid), { code: "PAY-" + p.paymentId, days: +p.days, email: p.email || (cur && cur.email) || "", validUntil: firebase.firestore.Timestamp.fromMillis(until), activatedAt: firebase.firestore.FieldValue.serverTimestamp(), paid: true });
+        batch.update(S.db.doc("payments/" + p.id), { status: "approved", approvedAt: firebase.firestore.FieldValue.serverTimestamp(), validUntil: firebase.firestore.Timestamp.fromMillis(until) });
+        await batch.commit();
+        successPop({ title: "Plan activated ✓", msg: `${p.labName || p.email} is active till ${fmtD(until)}.`, actions: [{ label: "OK", primary: true }] });
+      } catch (e) { b.disabled = false; toast(errMsg(e), "err"); }
+    });
+    $$("[data-no]").forEach(b => b.onclick = async () => {
+      const p = S.payments.find(x => x.id === b.dataset.no); if (!p) return;
+      if (!(await confirmBox(`Reject payment ${p.paymentId}? Use this only if the payment is not in your Razorpay dashboard.`, "Reject"))) return;
+      try { await S.db.doc("payments/" + p.id).update({ status: "rejected", rejectedAt: firebase.firestore.FieldValue.serverTimestamp() }); toast("Payment marked as rejected"); } catch (e) { toast(errMsg(e), "err"); }
+    });
+  }
+};
+
+/* ---------------- software settings ---------------- */
+views.settings = {
+  html() {
+    const A = S.app;
+    return `<div class="top"><div><h1>Software Settings</h1><div class="sub">Shown on the lab website for every customer</div></div></div>
+      <section class="card form" style="max-width:720px">
+        <label for="a_name">Software name (login page and messages)<input id="a_name" value="${esc(A.appName || "")}" placeholder="${esc(window.APP_NAME || "Lab Reporting")}"></label>
+        <div class="row">
+          <label for="a_phone">Support / sales mobile<input id="a_phone" value="${esc(A.supportPhone || "")}" placeholder="e.g. 9876543210"></label>
+          <label for="a_price">Price shown to customers<input id="a_price" value="${esc(A.priceText || "")}" placeholder="e.g. ₹2999 / year"></label>
+        </div>
+        <h2 style="margin-top:10px">Free demo &amp; online payment</h2>
+        <p class="small muted" style="margin:-6px 0 0">New labs get a 3-day free demo. After that they choose one of these plans and pay online (Razorpay). Leave the price empty to hide a plan.</p>
+        <div class="tbl-wrap"><table class="plans"><thead><tr><th>Plan name (optional)</th><th>Days</th><th>Price (₹)</th></tr></thead><tbody>
+          ${[0, 1, 2, 3].map(i => { const p = (A.plans || [])[i] || (A.plans ? {} : [{ days: 30, price: "" }, { days: 180, price: "" }, { days: 365, price: "" }, {}][i]); return `<tr><td><input data-pl="${i}" data-k="name" value="${esc(p.name || "")}" placeholder="e.g. Yearly"></td><td><input data-pl="${i}" data-k="days" type="number" min="1" value="${esc(p.days || "")}" style="max-width:110px"></td><td><input data-pl="${i}" data-k="price" type="number" min="1" value="${esc(p.price || "")}" style="max-width:130px"></td></tr>`; }).join("")}
+        </tbody></table></div>
+        <label for="a_rzp">Razorpay Key ID (starts with rzp_live_ or rzp_test_)<input id="a_rzp" value="${esc(A.razorpayKey || "")}" placeholder="rzp_live_xxxxxxxxxxxxxx" autocomplete="off" style="font-family:var(--font-num)"></label>
+        <p class="small muted" style="margin:-6px 0 0">Only the <b>Key ID</b> goes here. Never put the Key Secret on the website. Without a Key ID, the plan buttons open WhatsApp to your support number instead.</p>
+        <label for="a_notice">Notice for all labs (shown at the top of their screen, leave empty for none)<textarea id="a_notice" placeholder="e.g. New feature: WhatsApp report message. Diwali offer: 2 years at the price of 1!">${esc(A.notice || "")}</textarea></label>
+        <div><button class="btn" id="a_save" type="button">Save settings</button></div>
+      </section>`;
+  },
+  bind() {
+    $$("#view input, #view textarea").forEach(i => i.addEventListener("input", () => S.dirty = true));
+    $("#a_save").onclick = async () => {
+      const plans = [0, 1, 2, 3].map(i => { const g = k => ($(`[data-pl="${i}"][data-k="${k}"]`) || {}).value || ""; return { name: g("name").trim(), days: +g("days") || 0, price: +g("price") || 0 }; }).filter(p => p.days > 0 && p.price > 0);
+      const key = $("#a_rzp").value.trim();
+      if (key && !/^rzp_(live|test)_[A-Za-z0-9]+$/.test(key)) { toast("Razorpay Key ID looks wrong. It starts with rzp_live_ or rzp_test_.", "err"); return; }
+      const d = { appName: $("#a_name").value.trim(), supportPhone: $("#a_phone").value.trim(), priceText: $("#a_price").value.trim(), notice: $("#a_notice").value.trim(), plans, razorpayKey: key };
+      try { await S.db.doc("app/settings").set(d); S.app = d; S.dirty = false; toast("Settings saved"); render(); } catch (e) { toast(errMsg(e), "err"); }
+    };
+  }
+};
+
+/* ---------------- tools ---------------- */
+views.tools = {
+  html() {
+    return `<div class="top"><div><h1>Tools</h1></div></div>
+      <div class="stack" style="max-width:720px">
+        <section class="card"><h2>Links</h2>
+          <p class="small" style="margin:0 0 6px">Lab website (send this to customers):</p>
+          <div class="actions"><input readonly value="${esc(labUrl())}" id="lu" style="max-width:420px"><button class="btn ghost sm" id="luc" type="button">Copy</button></div>
+          <p class="small" style="margin:12px 0 6px">Admin console (only for you):</p>
+          <div class="actions"><input readonly value="${esc(location.origin + location.pathname)}" style="max-width:420px"></div>
+        </section>
+        <section class="card"><h2>Copy my old data</h2>
+          <p class="small muted" style="margin-top:-6px">Patients, tests and lab settings saved before version 5 are in the old place. This copies them into your own lab account (the one you use on the lab website with this email).</p>
+          <button class="btn ghost sm" id="migrate" type="button">Copy old data into my lab</button>
+        </section>
+      </div>`;
+  },
+  bind() {
+    $("#luc").onclick = async () => { try { await navigator.clipboard.writeText(labUrl()); toast("Link copied"); } catch (e) { toast("Copy failed", "err"); } };
+    $("#migrate").onclick = async () => {
+      if (!(await confirmBox("Copy old patients, tests and lab settings into your lab account? Items with the same ID will be overwritten.", "Copy"))) return;
+      $("#migrate").disabled = true;
+      const base = "labs/" + S.user.uid + "/";
+      try {
+        let count = 0;
+        for (const col of ["cases", "tests"]) {
+          const snap = await S.db.collection(col).get();
+          for (let i = 0; i < snap.docs.length; i += 400) { const b = S.db.batch(); snap.docs.slice(i, i + 400).forEach(d => { b.set(S.db.doc(base + col + "/" + d.id), d.data()); count++; }); await b.commit(); }
+        }
+        const cfg = await S.db.doc("config/lab").get();
+        if (cfg.exists) { await S.db.doc(base + "config/lab").set(cfg.data()); count++; }
+        toast(count ? count + " items copied. Open the lab website to see them." : "No old data found");
+      } catch (e) { toast(errMsg(e), "err"); }
+      $("#migrate").disabled = false;
+    };
+  }
+};
+
+/* ---------------- init ---------------- */
+render();
+(function init() {
+  const cfg = window.FIREBASE_CONFIG;
+  if (!window.firebase || !cfg || !cfg.apiKey || String(cfg.apiKey).indexOf("PASTE") >= 0) { S.status = "noconfig"; render(); return; }
+  firebase.initializeApp(cfg);
+  const auth = firebase.auth(), db = firebase.firestore(); S.db = db;
+  const admins = (window.ADMIN_EMAILS || []).map(e => String(e).toLowerCase());
+  db.doc("app/settings").get().then(s => { S.app = s.exists ? s.data() : {}; onData(); }).catch(() => {});
+  $("#logoutBtn").onclick = () => auth.signOut();
+  let unsubs = [];
+  auth.onAuthStateChanged(async user => {
+    unsubs.forEach(u => u()); unsubs = [];
+    S.user = user; S.codes = []; S.users = []; S.lic = {};
+    if (!user) { S.status = "login"; render(); return; }
+    if (!admins.includes(String(user.email || "").toLowerCase())) { toast("This account is not an admin. Lab owners should use the lab website.", "err"); await auth.signOut(); return; }
+    S.status = "loading"; render();
+    const fail = e => { S.status = e && e.code === "permission-denied" ? "denied" : "error"; render(); };
+    const ready = () => { if (S.status === "loading") S.status = "ready"; onData(); };
+    unsubs.push(db.collection("codes").orderBy("createdAt", "desc").limit(1000).onSnapshot(s => { S.codes = s.docs.map(d => ({ ...d.data(), id: d.id })); ready(); }, fail));
+    unsubs.push(db.collection("users").limit(2000).onSnapshot(s => { S.users = s.docs.map(d => ({ ...d.data(), id: d.id })); ready(); }, fail));
+    unsubs.push(db.collection("payments").orderBy("createdAt", "desc").limit(500).onSnapshot(s => { S.payments = s.docs.map(d => ({ ...d.data(), id: d.id })); ready(); }, () => {}));
+    unsubs.push(db.collection("licenses").limit(2000).onSnapshot(s => { const m = {}; s.docs.forEach(d => m[d.id] = d.data()); S.lic = m; ready(); }, fail));
+  });
+})();
+</script>
+</body>
+</html>
